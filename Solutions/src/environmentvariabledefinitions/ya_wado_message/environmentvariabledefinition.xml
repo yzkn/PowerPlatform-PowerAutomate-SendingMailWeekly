@@ -1,0 +1,14 @@
+<environmentvariabledefinition schemaname="ya_wado_message">
+  <defaultvalue>&lt;b&gt;毎週水曜日は定時退社日&lt;/b&gt;です。</defaultvalue>
+  <description default="メールの本文 (HTML)">
+    <label description="メールの本文 (HTML)" languagecode="1041" />
+  </description>
+  <displayname default="Wado 本文">
+    <label description="Wado 本文" languagecode="1041" />
+  </displayname>
+  <introducedversion>1.1.0.0</introducedversion>
+  <iscustomizable>1</iscustomizable>
+  <isrequired>0</isrequired>
+  <secretstore>0</secretstore>
+  <type>100000000</type>
+</environmentvariabledefinition>
