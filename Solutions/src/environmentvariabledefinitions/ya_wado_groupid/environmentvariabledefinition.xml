@@ -1,0 +1,14 @@
+<environmentvariabledefinition schemaname="ya_wado_groupid">
+  <defaultvalue>なし</defaultvalue>
+  <description default="宛先にする Microsoft Entra ID のグループのオブジェクト ID">
+    <label description="宛先にする Microsoft Entra ID のグループのオブジェクト ID" languagecode="1041" />
+  </description>
+  <displayname default="Wado 宛先のグループの ID">
+    <label description="Wado 宛先のグループの ID" languagecode="1041" />
+  </displayname>
+  <introducedversion>1.1.0.0</introducedversion>
+  <iscustomizable>1</iscustomizable>
+  <isrequired>0</isrequired>
+  <secretstore>0</secretstore>
+  <type>100000000</type>
+</environmentvariabledefinition>

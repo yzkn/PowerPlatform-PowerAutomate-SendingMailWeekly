@@ -1,0 +1,409 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_office365users": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_sharedoffice365users_30dcf"
+        },
+        "api": {
+          "name": "shared_office365users"
+        }
+      },
+      "shared_office365": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "yaa_sharedoffice365_f12b9"
+        },
+        "api": {
+          "name": "shared_office365"
+        }
+      },
+      "shared_azuread": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_sharedazuread_wado"
+        },
+        "api": {
+          "name": "shared_azuread"
+        }
+      },
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_sharedcommondataserviceforapps_wado"
+        },
+        "api": {
+          "name": "shared_commondataserviceforapps"
+        }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        },
+        "Wado 宛先のグループの ID (ya_wado_groupid)": {
+          "defaultValue": "なし",
+          "type": "String",
+          "metadata": {
+            "schemaName": "ya_wado_groupid",
+            "description": "宛先にする Microsoft Entra ID のグループのオブジェクト ID"
+          }
+        },
+        "Wado 送信する曜日 (ya_wado_weekday)": {
+          "defaultValue": 3,
+          "type": "Int",
+          "metadata": {
+            "schemaName": "ya_wado_weekday",
+            "description": "0 (日曜日) ～ 6 (土曜日) の整数"
+          }
+        },
+        "Wado 送信する時刻 (ya_wado_hour)": {
+          "defaultValue": 17,
+          "type": "Int",
+          "metadata": {
+            "schemaName": "ya_wado_hour",
+            "description": "0 ～ 23 の整数 (日本時間)"
+          }
+        },
+        "Wado 件名 (ya_wado_subject)": {
+          "defaultValue": "本日は定時退社日です！",
+          "type": "String",
+          "metadata": {
+            "schemaName": "ya_wado_subject",
+            "description": "メールの件名"
+          }
+        },
+        "Wado 本文 (ya_wado_message)": {
+          "defaultValue": "<b>毎週水曜日は定時退社日</b>です。",
+          "type": "String",
+          "metadata": {
+            "schemaName": "ya_wado_message",
+            "description": "メールの本文 (HTML)"
+          }
+        },
+        "Wado 除外する接頭辞 (ya_wado_excludeprefixes)": {
+          "defaultValue": "room;equipment",
+          "type": "String",
+          "metadata": {
+            "schemaName": "ya_wado_excludeprefixes",
+            "description": "宛先から除くユーザー プリンシパル名の接頭辞。セミコロンで区切る"
+          }
+        },
+        "Wado 管理者のメール (ya_wado_adminmail)": {
+          "defaultValue": "なし",
+          "type": "String",
+          "metadata": {
+            "schemaName": "ya_wado_adminmail",
+            "description": "失敗したときの通知の宛先。「なし」にすると通知しない"
+          }
+        }
+      },
+      "triggers": {
+        "繰り返し": {
+          "type": "Recurrence",
+          "description": "1 時間ごとに確認し、環境変数の曜日と時刻に一致したときだけ実行する",
+          "recurrence": {
+            "frequency": "Hour",
+            "interval": 1,
+            "startTime": "2022-01-01T00:00:00",
+            "timeZone": "Tokyo Standard Time"
+          },
+          "conditions": [
+            {
+              "expression": "@equals(dayOfWeek(convertTimeZone(utcNow(), 'UTC', 'Tokyo Standard Time')), int(parameters('Wado 送信する曜日 (ya_wado_weekday)')))"
+            },
+            {
+              "expression": "@equals(int(formatDateTime(convertTimeZone(utcNow(), 'UTC', 'Tokyo Standard Time'), 'HH')), int(parameters('Wado 送信する時刻 (ya_wado_hour)')))"
+            }
+          ]
+        }
+      },
+      "actions": {
+        "今日の日付": {
+          "runAfter": {},
+          "type": "Compose",
+          "inputs": "@formatDateTime(convertTimeZone(utcNow(), 'UTC', 'Tokyo Standard Time'), 'yyyy-MM-dd')"
+        },
+        "変数Usersを初期化する": {
+          "runAfter": {
+            "今日の日付": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "Users",
+                "type": "array",
+                "value": []
+              }
+            ]
+          }
+        },
+        "送信の処理": {
+          "runAfter": {
+            "変数Usersを初期化する": [
+              "Succeeded"
+            ]
+          },
+          "type": "Scope",
+          "actions": {
+            "休みの日の確認": {
+              "runAfter": {},
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "ya_wadoholidays",
+                  "$select": "ya_name",
+                  "$filter": "(ya_startdate le @{outputs('今日の日付')} and ya_enddate ge @{outputs('今日の日付')}) or (ya_startdate eq @{outputs('今日の日付')} and ya_enddate eq null)",
+                  "$top": 1
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "休みの日でなければ送信する": {
+              "runAfter": {
+                "休みの日の確認": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": {
+                "equals": [
+                  "@length(outputs('休みの日の確認')?['body/value'])",
+                  0
+                ]
+              },
+              "actions": {
+                "マイ_プロフィールの取得_(V2)": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_office365users",
+                      "operationId": "MyProfile_V2",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365users"
+                    },
+                    "parameters": {},
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "グループ_メンバーの取得": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_azuread",
+                      "operationId": "GetGroupMembers",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_azuread"
+                    },
+                    "parameters": {
+                      "id": "@parameters('Wado 宛先のグループの ID (ya_wado_groupid)')",
+                      "$top": 999
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  },
+                  "runtimeConfiguration": {
+                    "paginationPolicy": {
+                      "minimumItemCount": 5000
+                    }
+                  }
+                },
+                "宛先の絞り込み（ゲストとメールアドレスのないユーザーを除外）": {
+                  "runAfter": {
+                    "グループ_メンバーの取得": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Query",
+                  "inputs": {
+                    "from": "@outputs('グループ_メンバーの取得')?['body/value']",
+                    "where": "@and(not(empty(item()?['mail'])), not(contains(toLower(coalesce(item()?['userPrincipalName'], '')), '#ext#')))"
+                  }
+                },
+                "変数Usersを設定する": {
+                  "runAfter": {
+                    "宛先の絞り込み（ゲストとメールアドレスのないユーザーを除外）": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "SetVariable",
+                  "inputs": {
+                    "name": "Users",
+                    "value": "@body('宛先の絞り込み（ゲストとメールアドレスのないユーザーを除外）')"
+                  }
+                },
+                "接頭辞ごとに除外する": {
+                  "runAfter": {
+                    "変数Usersを設定する": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Foreach",
+                  "foreach": "@split(coalesce(parameters('Wado 除外する接頭辞 (ya_wado_excludeprefixes)'), ''), ';')",
+                  "runtimeConfiguration": {
+                    "concurrency": {
+                      "repetitions": 1
+                    }
+                  },
+                  "actions": {
+                    "接頭辞が一致しないユーザー": {
+                      "runAfter": {},
+                      "type": "Query",
+                      "inputs": {
+                        "from": "@variables('Users')",
+                        "where": "@or(empty(trim(items('接頭辞ごとに除外する'))), not(startsWith(toLower(coalesce(item()?['userPrincipalName'], '')), toLower(trim(items('接頭辞ごとに除外する'))))))"
+                      }
+                    },
+                    "変数Usersを更新する": {
+                      "runAfter": {
+                        "接頭辞が一致しないユーザー": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "SetVariable",
+                      "inputs": {
+                        "name": "Users",
+                        "value": "@body('接頭辞が一致しないユーザー')"
+                      }
+                    }
+                  }
+                },
+                "メールアドレスの一覧": {
+                  "runAfter": {
+                    "接頭辞ごとに除外する": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Select",
+                  "inputs": {
+                    "from": "@variables('Users')",
+                    "select": "@item()?['mail']"
+                  }
+                },
+                "500_件ごとに送信する": {
+                  "runAfter": {
+                    "メールアドレスの一覧": [
+                      "Succeeded"
+                    ],
+                    "マイ_プロフィールの取得_(V2)": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Foreach",
+                  "description": "Exchange Online の 1 通あたりの宛先の上限 (既定は 1,000 件) を超えないように分ける",
+                  "foreach": "@chunk(union(body('メールアドレスの一覧'), body('メールアドレスの一覧')), 500)",
+                  "runtimeConfiguration": {
+                    "concurrency": {
+                      "repetitions": 1
+                    }
+                  },
+                  "actions": {
+                    "メールの送信_(V2)": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_office365",
+                          "operationId": "SendEmailV2",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                        },
+                        "parameters": {
+                          "emailMessage/To": "@outputs('マイ_プロフィールの取得_(V2)')?['body/mail']",
+                          "emailMessage/Subject": "@parameters('Wado 件名 (ya_wado_subject)')",
+                          "emailMessage/Body": "<p>@{parameters('Wado 本文 (ya_wado_message)')}</p>",
+                          "emailMessage/Bcc": "@join(items('500_件ごとに送信する'), ';')"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            }
+          }
+        },
+        "失敗したときの処理": {
+          "runAfter": {
+            "送信の処理": [
+              "Failed",
+              "TimedOut"
+            ]
+          },
+          "type": "Scope",
+          "actions": {
+            "管理者のメールがあるとき": {
+              "runAfter": {},
+              "type": "If",
+              "expression": {
+                "contains": [
+                  "@parameters('Wado 管理者のメール (ya_wado_adminmail)')",
+                  "@@"
+                ]
+              },
+              "actions": {
+                "管理者に通知する": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_office365",
+                      "operationId": "SendEmailV2",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                    },
+                    "parameters": {
+                      "emailMessage/To": "@parameters('Wado 管理者のメール (ya_wado_adminmail)')",
+                      "emailMessage/Subject": "[Wado] メールを送信できませんでした",
+                      "emailMessage/Body": "<p>フロー Wado の実行に失敗しました。一部の宛先には送信済みの可能性があります。</p><p><a href=\"https://make.powerautomate.com/environments/@{workflow()?['tags']?['environmentName']}/flows/@{workflow()?['name']}/runs/@{workflow()?['run']?['name']}\">実行の詳細</a></p>"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "失敗で終了する": {
+              "runAfter": {
+                "管理者のメールがあるとき": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Failed",
+                "runError": {
+                  "message": "メールの送信に失敗しました。"
+                }
+              }
+            }
+          }
+        }
+      },
+      "outputs": {}
+    }
+  },
+  "schemaVersion": "1.0.0.0"
+}

@@ -1,0 +1,14 @@
+<environmentvariabledefinition schemaname="ya_wado_hour">
+  <defaultvalue>17</defaultvalue>
+  <description default="0 ～ 23 の整数 (日本時間)">
+    <label description="0 ～ 23 の整数 (日本時間)" languagecode="1041" />
+  </description>
+  <displayname default="Wado 送信する時刻">
+    <label description="Wado 送信する時刻" languagecode="1041" />
+  </displayname>
+  <introducedversion>1.1.0.0</introducedversion>
+  <iscustomizable>1</iscustomizable>
+  <isrequired>0</isrequired>
+  <secretstore>0</secretstore>
+  <type>100000001</type>
+</environmentvariabledefinition>
